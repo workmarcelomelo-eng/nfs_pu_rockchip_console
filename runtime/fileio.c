@@ -220,7 +220,8 @@ static void lpack_walk(const char *dir, const char *rel){
 }
 /* -> how many files the pack has (0: none, or no such folder) */
 int fileio_set_language_pack(const char *rel){
-    if (!resolve_in(g_root, rel, g_lroot, sizeof g_lroot)) return 0;
+    if (rel[0] == '.' || rel[0] == '/'){ char *r = realpath(rel, NULL); if (!r) return 0; snprintf(g_lroot, sizeof g_lroot, "%s", r); free(r); }      /* a folder outside the game's */
+    else if (!resolve_in(g_root, rel, g_lroot, sizeof g_lroot)) return 0;
     lpack_walk(g_lroot, "");
     qsort(g_lf, (size_t)g_lnf, sizeof *g_lf, lfile_cmp);
     return g_lnf;

@@ -1,0 +1,11 @@
+# Ajustes do NFS5. As linhas com # na frente estao desligadas.
+# Servidor online (endereco:porta). Sem esta linha: o servidor oficial do projeto.
+#NFS5_SERVER=meu.servidor.org:8443
+# Jogar sem rede:
+#NFS5_ONLINE=0
+# Confirmar com o botao da direita e voltar com o de baixo:
+#NFS5_BUTTONS=nintendo
+# Imagem deitada ou de cabeca para baixo: 0, 90 ou 270
+#NFS5_ROTATE=90
+# Jogo em ingles:
+#NFS5_LANG=en

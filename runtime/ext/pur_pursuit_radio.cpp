@@ -77,7 +77,7 @@ using VoiceFn = int(__cdecl*)(int voice);
 using SetVolumeFn = int(__cdecl*)(int voice, int vol);
 using VoidFn = void(__cdecl*)();
 
-template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(base + off); }
+template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(uint32_t)(base + off); }
 template <class T> T G(uint32_t va) { return *(const T*)(uintptr_t)va; }
 
 

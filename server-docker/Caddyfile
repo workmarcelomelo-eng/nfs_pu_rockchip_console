@@ -1,0 +1,12 @@
+{$DOMAIN} {
+	@game path /lan /status
+	handle @game {
+		reverse_proxy 127.0.0.1:9450 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	# everything else, the operator's /say included, stays closed
+	handle {
+		respond 404
+	}
+}

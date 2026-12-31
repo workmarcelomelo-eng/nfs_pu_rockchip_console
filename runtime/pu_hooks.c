@@ -79,7 +79,7 @@ int pu_hook(CPU *c, uint32_t ip){
         pu_cars_setup_hook(ip); return 1;             /* CARS1: the moved carInfo follows the setup block */
     case 0x414E1Cu: pu_cars_smack_cap(); return 1;   /* CARS2: roadside objects + cars <= 128 */
     case 0x415C7Fu: pu_interp_restore(); return 1;
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
     case 0x468AA6u: pu_cube_capture(c); return 1;
     case 0x4D2FEAu: pu_fe_begin_view(c); return 1;
     case 0x5725A5u: pu_text_tile(c); return 1;

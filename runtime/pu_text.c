@@ -2,7 +2,7 @@
  * 2x or 4x by the window's height, Catmull-Rom over the palette index with each ramp steepened around its middle, and drawn in place of the
  * game's tile whenever the text is magnified enough. One texture set per font colour, the least recently used of 8 is dropped.
  * ?env=TEXT=0 keeps the original sheets. */
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

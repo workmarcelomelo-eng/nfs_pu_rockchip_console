@@ -206,8 +206,8 @@ int g_lastRoadblock = -1000000;
 unsigned g_roadblocks = 0;
 
 
-template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(base + off); }
-template <class T> void Wr(int base, int off, T v) { *(T*)(uintptr_t)(base + off) = v; }
+template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(uint32_t)(base + off); }
+template <class T> void Wr(int base, int off, T v) { *(T*)(uintptr_t)(uint32_t)(base + off) = v; }
 
 
 struct Slices {
@@ -223,7 +223,7 @@ struct Slices {
 };
 
 bool GetSlices(Slices& s) {
-    const int* td = *(const int* const*)(uintptr_t)kTrackData;
+    const int* td = GPtr<const int>(kTrackData);
     if (!td || td[0] < 8 || td[0] > 20000 || !td[3]) return false;
     s.base = (const uint8_t*)(uintptr_t)td[3];
     s.n = td[0];
@@ -512,7 +512,7 @@ int Walk(const Slices& sl, int s, int dir, float metres, float* walked = nullptr
 // 141..556, 593..622): the game's next-slice 004817D0 (thiscall on the track data
 // [00628BC0], (slice, step, -1); the respawn loop 0040F673 uses it) follows the joins.
 int RouteNext(int s, int dir) {
-    void* track = *(void* const*)(uintptr_t)kTrackData;
+    void* track = GPtr<void>(kTrackData);
     if (!track) return s;
     return (int)GThis(0x004817D0, GAddr(track), s, dir, -1);
 }
@@ -554,7 +554,7 @@ float RouteLap(const Slices& sl, int s, int dir) {
 bool LineLat(const Slices& sl, int j, float& lat) {
     const int obj = *(const int*)(uintptr_t)kRacingLine;
     if (!obj) return false;
-    const float* line = *(const float* const*)(uintptr_t)(obj + 0x58);
+    const float* line = GPtr<const float>(obj + 0x58);
     if (!line) return false;
     const float* c = sl.Centre(j);
     float fx, fz;

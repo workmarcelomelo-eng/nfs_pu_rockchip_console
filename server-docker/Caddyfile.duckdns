@@ -1,0 +1,19 @@
+{
+	auto_https disable_redirects
+	admin off
+}
+{$DOMAIN}:8443 {
+	tls {
+		dns duckdns {env.DUCKDNS_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+	}
+	@game path /lan /status
+	handle @game {
+		reverse_proxy 127.0.0.1:9450 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		respond 404
+	}
+}

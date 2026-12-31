@@ -1,0 +1,26 @@
+# The server alone, for a VM behind another machine's HTTPS proxy: plain HTTP on the VM's inner address.
+#   docker compose -f compose.proxy.yml up -d --build        (LISTEN=<inner address> in .env)
+# All players come from the proxy's address here, so the server's limit per address (64) is one for all of them.
+name: nfs5
+services:
+  online:
+    build: .
+    image: nfs5-online:1
+    restart: unless-stopped
+    command: ["node", "online/standalone.mjs", "--port", "9450", "--host", "0.0.0.0", "--data", "/data", "--cars", "/data/cars.json", "--logs", "/state"]
+    ports: ["${LISTEN:?put LISTEN=inner address in .env}:9450:9450"]
+    volumes:
+      - ./data:/data:ro
+      - state:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9450/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "3" } }
+volumes: { state: {} }

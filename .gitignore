@@ -22,3 +22,14 @@ __pycache__/
 .vscode/
 web/node_modules/
 web/dist/
+# RG52 Mini port: made from the game, or this owner's own
+*.aarch64
+*.car
+*.loc
+*.sav
+cars.json
+nfs5.cfg
+.env
+*.tar.gz
+package/nfs5/
+package/NFS5-Teste-CPU.sh

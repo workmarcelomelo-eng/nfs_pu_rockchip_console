@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <pthread.h>
 #include <time.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__linux__)
 #include <sys/event.h>
 #endif
 #include <sched.h>
@@ -100,10 +100,40 @@ static void gil_acquire_native(void){
     }
     __atomic_add_fetch(&g_gil_gen, 1, __ATOMIC_SEQ_CST);
 }
+#ifdef __linux__
+/* A FIFO ticket lock on a futex: a release passes the lock to the longest waiter, so a fair yield is one real hand-over
+ * and nobody has to ask again (g_gil_waiting is 0 as soon as it is served). */
+#include <linux/futex.h>
+#include <sys/syscall.h>
+static uint32_t g_tk_next, g_tk_now;
+static uint64_t g_tk_since, g_tk_slice;         /* when the owner got it, and how long it may keep it from a waiter: 0.5 ms (counter ticks) */
+static inline uint64_t tk_clock(void){ uint64_t v; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v)); return v; }
+static void gil_acquire_linux(void){
+    const uint32_t t = __atomic_fetch_add(&g_tk_next, 1, __ATOMIC_SEQ_CST);
+    uint32_t cur = __atomic_load_n(&g_tk_now, __ATOMIC_ACQUIRE);
+    if (cur != t){
+        __atomic_add_fetch(&g_gil_waiting, 1, __ATOMIC_SEQ_CST);
+        while ((cur = __atomic_load_n(&g_tk_now, __ATOMIC_ACQUIRE)) != t) syscall(SYS_futex, &g_tk_now, FUTEX_WAIT_PRIVATE, cur, 0, 0, 0);
+        __atomic_sub_fetch(&g_gil_waiting, 1, __ATOMIC_SEQ_CST);
+    }
+    g_gil_gen++;
+    if (!g_tk_slice){ uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); g_tk_slice = f / 2000u; }
+    g_tk_since = tk_clock();
+}
+static void gil_release_linux(void){
+    const uint32_t n = __atomic_add_fetch(&g_tk_now, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&g_tk_next, __ATOMIC_SEQ_CST) != n) syscall(SYS_futex, &g_tk_now, FUTEX_WAKE_PRIVATE, 0x7FFFFFFF, 0, 0, 0);
+}
+#define gil_acquire(who) gil_acquire_linux()
+#define gil_acquire_frame(who) gil_acquire_linux()
+#define gil_keep_for_mutex() 0
+#define gil_release()    gil_release_linux()
+#else
 #define gil_acquire(who) gil_acquire_native()
 #define gil_acquire_frame(who) gil_acquire_native()
 #define gil_keep_for_mutex() 0
 #define gil_release()    pthread_mutex_unlock(&g_guest)
+#endif
 #endif
 extern CPU *g_cur_cpu;
 static _Thread_local CPU *tl_cpu = 0;
@@ -582,6 +612,12 @@ static void sleep_precise_ns(int64_t ns){
     }
     Sleep((DWORD)(ns / 1000000));
 }
+#elif defined(__linux__)
+/* timer slack is set to 1 us in linux/main_linux.c */
+static void sleep_precise_ns(int64_t ns){
+    struct timespec t = { ns / 1000000000LL, ns % 1000000000LL };
+    if (ns > 0) nanosleep(&t, 0);
+}
 #else
 static void sleep_precise_ns(int64_t ns){
     static _Thread_local int kq = -1;
@@ -805,6 +841,13 @@ void guest_fair_yield(void){
      * PU's main thread spins inside one waiting for a value the timer
      * callback writes; without a yield there the timer never ran. */
     if (tl_noyield) return;
+#ifdef __linux__
+    if (__atomic_load_n(&g_gil_waiting, __ATOMIC_RELAXED) <= 0 || tk_clock() - g_tk_since < g_tk_slice) return;
+    g_fy_calls++; g_fy_hand++;
+    guest_yield_begin();
+    guest_yield_end();
+    return;
+#endif
     static _Thread_local uint32_t n = 0;
     if ((++n & 0x3FFu) != 0) return;          /* once every 1024 calls */
 #ifdef __wasm__
@@ -1110,6 +1153,38 @@ void mem_altstack_install(void);
  * OVERFLOW in deep recursion (SIGSEGV at an address outside the guest
  * space).  The reservation is virtual address space; it is only committed
  * as it is used. */
+#ifdef NFS5_LOWMEM
+/* Host stacks of guest threads below 4 GB: the runtime passes addresses of its locals to guest code (as on wasm).
+ * [0x80000000, 0xA2000000): the main guest thread's 64 MB, then 15 of 32 MB; a freed one is used again last. */
+#include <sys/mman.h>
+#define HS_N 15
+static struct { int used, made; uint64_t freed; } g_hs[HS_N]; static uint64_t g_hs_tick; static _Thread_local int tl_hs = -1;
+static pthread_mutex_t g_hs_mx = PTHREAD_MUTEX_INITIALIZER;
+void *host_low_stack(uint32_t at, size_t size){
+    void *p = mmap((void *)(uintptr_t)at, size, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE|0x100000 /* FIXED_NOREPLACE */, -1, 0);
+    if (p != (void *)(uintptr_t)at){ fprintf(stderr, "no low stack at 0x%08x\n", at); return 0; }
+    mprotect(p, 0x10000, PROT_NONE);
+    return p;
+}
+typedef struct { void *(*fn)(void *); void *arg; int hs; } HsArg;
+static void *hs_main(void *p){ HsArg a = *(HsArg *)p; free(p); void *r = a.fn(a.arg);
+    pthread_mutex_lock(&g_hs_mx); g_hs[a.hs].used = 0; g_hs[a.hs].freed = ++g_hs_tick; pthread_mutex_unlock(&g_hs_mx); return r; }
+static int guest_pthread_create(pthread_t *th, void *(*fn)(void*), void *arg){
+    int k = -1;
+    pthread_mutex_lock(&g_hs_mx);
+    for (int i = 0; i < HS_N; i++) if (!g_hs[i].used && (k < 0 || g_hs[i].freed < g_hs[k].freed)) k = i;
+    const uint32_t at = 0x84000000u + (uint32_t)k * 0x02000000u;
+    if (k >= 0 && !g_hs[k].made) g_hs[k].made = host_low_stack(at, 0x02000000u) != 0;
+    if (k >= 0 && g_hs[k].made) g_hs[k].used = 1; else k = -1;
+    pthread_mutex_unlock(&g_hs_mx);
+    if (k < 0){ fprintf(stderr, "[thread] no low stack left\n"); return pthread_create(th, 0, fn, arg); }
+    HsArg *a = malloc(sizeof *a); a->fn = fn; a->arg = arg; a->hs = k;
+    pthread_attr_t at_; pthread_attr_init(&at_); pthread_attr_setstack(&at_, (void *)(uintptr_t)at, 0x02000000u);
+    int rc = pthread_create(th, &at_, hs_main, a); pthread_attr_destroy(&at_);
+    if (rc){ free(a); g_hs[k].used = 0; }
+    return rc;
+}
+#else
 static int guest_pthread_create(pthread_t *th, void *(*fn)(void*), void *arg){
     pthread_attr_t at;
     if (pthread_attr_init(&at) != 0) return pthread_create(th, 0, fn, arg);
@@ -1125,6 +1200,7 @@ static int guest_pthread_create(pthread_t *th, void *(*fn)(void*), void *arg){
     if (rc != 0) rc = pthread_create(th, 0, fn, arg);   /* last resort */
     return rc;
 }
+#endif
 
 static void *guest_thread_main(void *p){
     mem_altstack_install();
@@ -1512,7 +1588,7 @@ int win32_ext_call(CPU *c, const char *n, uint32_t *out){
               if (g_reg[ri].is_str) sval = g_reg[ri].sv;
               else { dval = g_reg[ri].dw; have_d = 1; }
           } }
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
         /* nfs5-web ON1: the Internet mode's entry server.  The login (00509953 -> 0048E1A0 -> 0048AC90) resolves only
          * the numeric "a.b.c.d.port" form here; with the default name porsche-entry.earacing.com the join went to a
          * stack-garbage address.  The browser's server is 10.77.0.1 on the virtual network (runtime/web/winsock_web.c),

@@ -2,6 +2,9 @@
  * The roster and the sound archives need no code here: the server's data layer gives them the stock names
  * (tools/make_mod_layer.py). Overrides of lifted functions: gen.sh OVERRIDE=... */
 #include <ctype.h>
+#ifdef NFS5_LOWMEM
+#include "../linux/web_native.h"
+#endif
 #include <math.h>
 #include <time.h>
 #include <unistd.h>
@@ -62,6 +65,7 @@ static void names_load(void){
 #define RACE_MODE_VALUE 0x004BB6D8u   /* the combo's "row -> value" callback (padding after 004BB680): race_mode_value */
 #define RACE_MODE_ID    900001u
 #define RACE_MODES      5
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 static const char *const k_race_modes[RACE_MODES] = { "Quick race", "Quick race + bots", "Career tournament", "Hot pursuit",
                                                       "10 min day-night" };   /* 3: PUR-W, 4: LM2, "24 hours" in the code (runtime/pu_lemans.c); as long as the games list has room for */
 #define RACE_MODE_BOX   (RACE_MODE_ID + RACE_MODES)           /* mode 4 in the MODE box, which has room for a word more */
@@ -93,17 +97,17 @@ void pu_race_mode_rows(uint32_t acc){
     MR32(acc + 0x14u) = RACE_MODE_NROWS;
     MR32(acc + 0x20u) = RACE_MODE_VALUE;
 }
-void sub_004e06d0(CPU *restrict c){
+static void string_by_id(CPU *restrict c){
     if (g_nnames < 0) names_load();
     if (!g_race_mode_text[0]){
         for (uint32_t i = 0; i < RACE_MODES; i++){
             MR32(RACE_MODE_TABLE + 4u * i) = RACE_MODE_ID + i;
-            g_race_mode_text[i] = gheap_alloc(1, (uint32_t)strlen(k_race_modes[i]) + 1, 1);
-            strcpy((char *)(g_mem + g_race_mode_text[i]), k_race_modes[i]);
+            g_race_mode_text[i] = gheap_alloc(1, (uint32_t)strlen(pu_tr(k_race_modes[i])) + 1, 1);
+            strcpy((char *)(g_mem + g_race_mode_text[i]), pu_tr(k_race_modes[i]));
         }
         MR32(RACE_MODE_TABLE + 4u * RACE_MODES) = 0;
-        static const char box[] = "10 min day-night race";
-        g_race_mode_text[RACE_MODES] = gheap_alloc(1, sizeof box, 1); memcpy(g_mem + g_race_mode_text[RACE_MODES], box, sizeof box);
+        const char *box = pu_tr("10 min day-night race"); const uint32_t nbox = (uint32_t)strlen(box) + 1;
+        g_race_mode_text[RACE_MODES] = gheap_alloc(1, nbox, 1); memcpy(g_mem + g_race_mode_text[RACE_MODES], box, nbox);
     }
     uint32_t id = MR32(c->esp + 4);
     { void pu_daytime_name_log(CPU *c, uint32_t id); pu_daytime_name_log(c, id);
@@ -130,9 +134,9 @@ void sub_004e06d0(CPU *restrict c){
     if (id >= RACE_MODE_ID && id <= RACE_MODE_BOX){ c->eax = g_race_mode_text[id - RACE_MODE_ID]; POP32(c->eip); return; }
     /* ON1: MULTIPLAYER is the Online button now (nettest.c online_auto); its title on the lobby and the help line */
     { static uint32_t t_online, t_help;
-      if (!t_online){ static const char a[] = "online", b[] = "Race other players online: quick races, with or without bots, hot pursuit and a 10 min race";
-          t_online = gheap_alloc(1, sizeof a, 1); memcpy(g_mem + t_online, a, sizeof a);
-          t_help = gheap_alloc(1, sizeof b, 1); memcpy(g_mem + t_help, b, sizeof b); }
+      if (!t_online){ const char *a = "online", *b = pu_tr("Race other players online: quick races, with or without bots, hot pursuit and a 10 min race");
+          t_online = gheap_alloc(1, 7, 1); memcpy(g_mem + t_online, a, 7);
+          t_help = gheap_alloc(1, (uint32_t)strlen(b) + 1, 1); strcpy((char *)g_mem + t_help, b); }
       if (id == 12403u || id == 16305u || id == 15404u){ c->eax = t_online; POP32(c->eip); return; }
       if (id == 1006u){ c->eax = t_help; POP32(c->eip); return; } }
     static const uint32_t off[4] = { 0, 0x14, 0x28, 0x3C };
@@ -146,6 +150,13 @@ void sub_004e06d0(CPU *restrict c){
         }
     }
     sub_004e06d0_orig(c);
+}
+void sub_004e06d0(CPU *restrict c){
+    static int log = -1; if (log < 0) log = getenv("STRLOG") != NULL;      /* STRLOG=1: every text the game asks for, once */
+    const uint32_t id = log ? MR32(c->esp + 4) : 0;
+    string_by_id(c);
+    static uint8_t seen[8192];
+    if (log && id < 65536u && !(seen[id >> 3] >> (id & 7) & 1) && c->eax){ seen[id >> 3] |= (uint8_t)(1 << (id & 7)); fprintf(stderr, "[str] %u %s\n", id, (const char *)g_mem + c->eax); }
 }
 
 /* ---- respawn: 0040F540 asks 0040F480 for a usable slice in a loop without a limit; a converted track may refuse them all ---- */
@@ -473,7 +484,7 @@ static int guest_readable(uint32_t a){
 #ifdef __wasm__
     return a >= 0x10000u && a < (uint32_t)__builtin_wasm_memory_size(0) * 65536u - 64u;     /* a race that loads holds garbage there */
 #else
-    return a >= 0x10000u;
+    return a >= 0x10000u && a < 0x7FFFFFC0u;
 #endif
 }
 int pu_guest_readable(uint32_t a){ return guest_readable(a); }
@@ -983,7 +994,7 @@ static uint32_t opp_name(CPU *c, int mode, int short_text){
         { "similar cars", "similar stock cars", "similar tuned cars" }, { "similar", "similar stock", "similar tuned" } };
     static const uint32_t ids[2][5] = { { 640, 642, 643, 644, 641 }, { 640, 642, 643, 645, 641 } };
     if (mode >= 0 && mode < OPP_MODES_OURS){
-        if (!ours[short_text][mode]) ours[short_text][mode] = guest_string(text[short_text][mode]);
+        if (!ours[short_text][mode]) ours[short_text][mode] = guest_string(pu_tr(text[short_text][mode]));
         return ours[short_text][mode];
     }
     const int game = mode - OPP_MODES_OURS;
@@ -1034,10 +1045,16 @@ static void hud_virtualize(int w, int h, int *vw, int *vh){
  * Without it the browser drops to 1 by itself when the game thread cannot hold 58 fps (runtime/web/r_web.c draw_adapt, PERF-MAC1),
  * taken at a race's first frame (g_draw_race); DRAW_AUTO=0 keeps 2. */
 static int g_draw_auto = -1, g_draw_race;
+#ifdef NFS5_LOWMEM
+extern volatile float g_port_draw;      /* linux/portmenu.c: the graphics level, at once */
+#endif
 static float draw_x(void){
     static float x = -1.0f;
     if (x < 0.0f){ const char *e = getenv("DRAW_X"); x = e && *e ? (float)atof(e) : 2.0f; if (x < 0.25f || x > 4.0f) x = 2.0f;
                    const char *a = getenv("DRAW_AUTO"); g_draw_auto = !(e && *e) && !(a && *a == '0'); }
+#ifdef NFS5_LOWMEM
+    return x * g_port_draw;
+#endif
     return g_draw_auto > 0 && g_draw_race ? 1.0f : x;
 }
 /* TRK2 item 8 (user 2026-11-29): the converted NFS4 tracks take the game's own distance (on Snowy Ridge and others the far track
@@ -1067,7 +1084,7 @@ static void draw_limits(float drawn){
 void sub_0044f1a0(CPU *restrict c){      /* every race frame (00468A63) */
     char name[32];
     snprintf(name, sizeof name, "%s", (const char *)(g_mem + 0x00628940u));
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
     { int r_draw_short(void);      /* a race (or its restart, or a replay) begins: the race clock 00606AC4 starts again */
       static uint32_t last_tick = 0xFFFFFFFFu;
       const uint32_t tick = MR32(0x00606AC4u);
@@ -1500,7 +1517,11 @@ static void timer_wait_until(uint64_t due, uint32_t mine){
     for (;;){
         const uint64_t now = mono_us();
         if (now >= due || g_timer_gen != mine) break;
+#ifdef __linux__
+        usleep((useconds_t)(due - now));         /* 1 us timer slack (linux/main_linux.c): nothing to spin for */
+#else
         if (due - now > 2500u) usleep((useconds_t)(due - now - 2500u));
+#endif
     }
     guest_wait_end();
 }
@@ -1536,7 +1557,7 @@ void sub_00565270(CPU *restrict c){
         }
         processed += pending;
         __atomic_add_fetch(&g_tick_seq, 1, __ATOMIC_SEQ_CST);
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
         __builtin_wasm_memory_atomic_notify((int32_t *)&g_tick_seq, 0xFFFFFFFFu);
 #endif
     }
@@ -1546,14 +1567,14 @@ void sub_00565270(CPU *restrict c){
 }
 /* a pass of the race loop without a simulation step sleeps until the next tick */
 static void race_wait_tick(void){
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
     __builtin_wasm_memory_atomic_wait32((int32_t *)&g_tick_seq, __atomic_load_n(&g_tick_seq, __ATOMIC_SEQ_CST), 4000000LL);
 #else
     usleep(1000);
 #endif
 }
 
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
 /* ---- RES1: the browser picks the race's resolution (the window's size, web/src/adaptive-res.ts; the race mode is forced in
  * pu_hooks.c race_mode), so the graphics options lose their Resolution row: in FEData/Layouts/graphicsettings.lay the
  * row of the Graphics.Resolutions combo box (the box, its label and the row's two rectangles: the sections at its height)
@@ -1659,7 +1680,7 @@ static int path_is(const char *path, size_t n, const char *name){     /* the fil
 }
 /* Called by ReadFile (fileio.c) after every read: same-length edits of a few menu layouts as they are read. */
 void pu_patch_read(const char *path, uint32_t buf, long got){
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
     if (got <= 0) return;
     const size_t n = strlen(path);
     char *p = (char *)g_mem + buf;
@@ -1894,9 +1915,9 @@ static void summary_pursuit(uint32_t self, uint32_t table, uint32_t car, uint32_
     if (!end || row >= 8u) return;
     char *place = (char *)g_mem + table + 4u + row * 6u * 32u;
     if (strncmp(place + 32, (const char *)g_mem + MR32(car + 0x558u) + 0x17Cu, 31)) return;           /* not this racer's row */
-    snprintf(place, 32, "%s", end == 1 ? "-" : "Cop");
+    snprintf(place, 32, "%s", end == 1 ? "-" : pu_tr("Cop"));
     snprintf(place + (MR8(self + 0x124u) ? 3 : 4) * 32, 32, "%s",                                      /* the race time: 0042C3F1 */
-             end == 1 ? "ARRESTED" : end == 2 ? "COPS WIN" : "COPS LOSE");
+             pu_tr(end == 1 ? "ARRESTED" : end == 2 ? "COPS WIN" : "COPS LOSE"));
 }
 void sub_0042c110(CPU *restrict c){
     const uint32_t self = c->ecx;

@@ -2,7 +2,7 @@
  * camera's spot into one face of a cube, with the game's own view, traversal and flush; the player's car is left out. One face per frame
  * the PC draws all six every second frame, which a browser's frame budget does not hold. ?env=CUBE=0 turns it off; CUBE_EVERY=<n>
  * draws a face every n-th frame (web/src/quality.ts, phones). */
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

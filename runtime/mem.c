@@ -8,6 +8,12 @@
 #if !defined(__wasm__) && !defined(_WIN32)
 #include <signal.h>
 #include <sys/mman.h>
+#include <ucontext.h>
+#ifdef __linux__
+#define UC_PC(u) ((void*)(uintptr_t)(u)->uc_mcontext.pc)
+#else
+#define UC_PC(u) ((u)->uc_mcontext ? (void*)(uintptr_t)(u)->uc_mcontext->__ss.__pc : 0)
+#endif
 #endif
 #include <string.h>
 #include <unistd.h>
@@ -15,7 +21,7 @@
 void (*g_backtrace_fn)(struct CPU*,int) = 0;   /* set by dispatch.c */
 CPU *g_cur_cpu = 0;
 
-#ifndef __wasm__
+#if !defined(__wasm__) && !defined(NFS5_LOWMEM)
 uint8_t *g_mem = 0;
 #endif
 uint32_t g_image_base = 0x400000u, g_res_dir_va = 0, g_res_dir_size = 0;
@@ -182,16 +188,33 @@ void mem_fault_handler_install(void){
 }
 #else
 void mprot_arm(uint32_t);
+#ifdef NFS5_LOWMEM
+#define LOW0 0x10000u                    /* vm.mmap_min_addr is at most this */
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+void mem_init(void){
+    static int done; if (done) return; done = 1;
+    void *p = mmap((void *)(uintptr_t)LOW0, GUEST_END - LOW0, PROT_READ, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE|MAP_FIXED_NOREPLACE, -1, 0);
+    if (p != (void *)(uintptr_t)LOW0){ fprintf(stderr, "the game's address range is not free (%s)\n", strerror(errno)); exit(1); }
+}
+#else
 void mem_init(void){
     if (g_mem) return;
     g_mem = mmap(0, GSZ, PROT_NONE, MAP_PRIVATE|MAP_ANON|MAP_NORESERVE, -1, 0);
     if (g_mem == MAP_FAILED){ perror("mmap 4GB"); exit(1); }
 }
+#endif
 
 void mem_commit(uint32_t addr, uint32_t size){
     uint64_t lo = addr & ~0x3FFFull;                    /* 16 KB page */
     uint64_t hi = ((uint64_t)addr + size + 0x3FFF) & ~0x3FFFull;
-    if (hi > 0x100000000ull) hi = 0x100000000ull;
+    if (hi > GSZ) hi = GSZ;
+#ifdef NFS5_LOWMEM
+    if (lo >= GUEST_END) return;                        /* the runtime's own data as a guest argument */
+    if (lo < LOW0) lo = LOW0;
+    if (hi <= lo) return;
+#endif
     if (mprotect(g_mem + lo, hi - lo, PROT_READ|PROT_WRITE) != 0){
         fprintf(stderr,"mem_commit 0x%08x+%u failed\n", addr, size); exit(1);
     }
@@ -299,7 +322,7 @@ static void segv(int sig, siginfo_t *si, void *uc){
             void *pc = 0;
 #if defined(__aarch64__)
             ucontext_t *u = (ucontext_t*)uc;
-            if (u && u->uc_mcontext) pc = (void*)(uintptr_t)u->uc_mcontext->__ss.__pc;
+            if (u) pc = UC_PC(u);
 #endif
             uint32_t gfn = pc ? guest_fn_from_host(pc) : 0;
             uint32_t ga = (uint32_t)(fa - g_mem);
@@ -324,10 +347,14 @@ static void segv(int sig, siginfo_t *si, void *uc){
     { void *fpc = 0;
 #if defined(__aarch64__)
       ucontext_t *u2 = (ucontext_t*)uc;
-      if (u2 && u2->uc_mcontext) fpc = (void*)(uintptr_t)u2->uc_mcontext->__ss.__pc;
+      if (u2) fpc = UC_PC(u2);
 #endif
       uint32_t ffn = fpc ? guest_fn_from_host(fpc) : 0;
       if (ffn) fprintf(stderr,"\n*** FAULT IN GUEST FUNCTION: sub_%08x\n", ffn);
+#if defined(__aarch64__) && defined(__linux__)
+      /* the code itself (nm -n out/arm64/nfs5.aarch64): the name above is only the nearest guest function */
+      if (u2) fprintf(stderr,"    host pc=%p lr=%p\n", fpc, (void*)(uintptr_t)u2->uc_mcontext.regs[30]);
+#endif
     }
     uint8_t *p = (uint8_t*)si->si_addr;
     if (p >= g_mem && p < g_mem + GSZ)

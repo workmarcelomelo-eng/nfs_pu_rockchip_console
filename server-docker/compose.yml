@@ -1,0 +1,32 @@
+name: nfs5
+services:
+  caddy:                      # HTTPS, with its own certificate for DOMAIN
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?put DOMAIN=your.address in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+  online:
+    build: .
+    restart: unless-stopped
+    # the same network as caddy: the server believes X-Real-IP only from the loopback (its limit per address needs it)
+    network_mode: "service:caddy"
+    depends_on: [caddy]
+    volumes:
+      - ./data:/data:ro       # FEData/Data/nfs5.car, from the player's own game
+      - state:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9450/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "3" } }
+volumes: { caddy_data: {}, caddy_config: {}, state: {} }

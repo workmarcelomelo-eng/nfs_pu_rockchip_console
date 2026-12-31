@@ -51,9 +51,10 @@ void pu_lastcar_again(CPU *c);
 enum { R_ANY, R_STOCK, R_SAME, R_SIMILAR, R_SIMILAR_STOCK, R_GROUPS, RULES = 11, T_BOX = RULES, T_HELP, T_LINE, TEXTS };
 static const char *const k_text[TEXTS] = { "any car", "no tuning", "same car", "similar cars", "similar, no tuning", "356 only", "914 only", "944 only",
     "993 / 996 Turbo", "959, GT2, GT3", "Moby Dick, GT1", "cars", "Choose which cars the players of this game can take.", "cars:" };
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 static uint32_t text(int k){
     static uint32_t copy[TEXTS];
-    if (!copy[k]){ copy[k] = gheap_alloc(1, (uint32_t)strlen(k_text[k]) + 1u, 1); strcpy((char *)g_mem + copy[k], k_text[k]); }
+    if (!copy[k]){ const char *s = pu_tr(k_text[k]); copy[k] = gheap_alloc(1, (uint32_t)strlen(s) + 1u, 1); strcpy((char *)g_mem + copy[k], s); }
     return copy[k];
 }
 /* 004E06D0's override (pu_ext.c) */

@@ -5,7 +5,7 @@
  *   red over the band's panel level, so seams and grilles go matte). r_web.c sends it to the page with the texture.
  * - The car light layer 00446530 lights every car batch from its object normals; after it the camera-space normal of each output vertex
  *   goes into the vertex's specular dword (zero for cars in the game), one byte per axis, which the paint shader decodes. */
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

@@ -250,6 +250,7 @@ static int g_wing_part;      /* the record is in the table */
 int pu_wing_part(void){ return g_wing_part ? (int)WING_ID : 0; }      /* the lid's part id, 0: not in this version (pu_demo.c, pu_lastcar.c) */
 uint32_t pu_rims_string(uint32_t id); int pu_rims_count(void); void pu_rims_names(uint32_t base, uint32_t count); void pu_rims_write(uint32_t rec, uint32_t tmpl);      /* pu_rims.c */
 
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 uint32_t pu_wing_string(uint32_t id){
     static uint32_t t[2];
     static const char *const text[2] = { "GT3 Engine Lid",
@@ -258,7 +259,7 @@ uint32_t pu_wing_string(uint32_t id){
     if (rim) return rim;
     if (!g_wing_part || (id != WING_NAME && id != WING_DESC)) return 0;
     const int k = id == WING_DESC;
-    if (!t[k]){ const uint32_t n = (uint32_t)strlen(text[k]) + 1; t[k] = gheap_alloc(1, n, 1); memcpy(g_mem + t[k], text[k], n); }
+    if (!t[k]){ const uint32_t n = (uint32_t)strlen(pu_tr(text[k])) + 1; t[k] = gheap_alloc(1, n, 1); memcpy(g_mem + t[k], pu_tr(text[k]), n); }
     return t[k];
 }
 

@@ -64,6 +64,7 @@ static uint32_t g_loop, g_career;              /* the quick knockout's track lis
 static uint32_t g_ko, g_line;                  /* "Knockout.TimeOfDay", "Knockout.TrackNumber" */
 static uint32_t g_tab[3];                      /* guest: the rows' ids (all, night, 24 hours) */
 
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 static uint32_t guest_text(const char *s){
     const uint32_t n = (uint32_t)strlen(s) + 1u, p = gheap_alloc(1, n, 1);
     memcpy(g_mem + p, s, n);
@@ -75,7 +76,7 @@ uint32_t pu_daytime_string(uint32_t id){
     static uint32_t copy[7];
     if (id < ID_ROW || id > ID_CLOCK2) return 0;
     const uint32_t k = id - ID_ROW;
-    if (!copy[k]) copy[k] = guest_text(k_text[k]);
+    if (!copy[k]) copy[k] = guest_text(pu_tr(k_text[k]));
     return copy[k];
 }
 
@@ -184,7 +185,7 @@ uint32_t pu_daytime_track_name(CPU *c, uint32_t id){
         const uint32_t from = ret == 0x004FCFC3u ? base + 60u : id;
         const uint32_t plain = pu_guest_call(c, 0x004E06D0u, 0, &from, 1);       /* its caller is none of the above: the plain name */
         const int upper = id == base + 60u || id == base + 20u;
-        char s[96]; snprintf(s, sizeof s, "%s (%s%s)", (const char *)g_mem + plain, rev ? "REVERSE, " : "", upper ? row ? "NIGHT" : "DAY" : k_text[row]);
+        char s[96]; snprintf(s, sizeof s, "%s (%s%s)", (const char *)g_mem + plain, rev ? pu_tr("REVERSE, ") : "", pu_tr(upper ? row ? "NIGHT" : "DAY" : k_text[row]));
         const uint32_t t = guest_text(s);
         if (n < 512){ made[n].id = id; made[n].row = row; made[n].rev = rev; made[n].text = t; n++; }
         if (ret == 0x004FCFC3u) evolution_width(c, t);

@@ -71,6 +71,8 @@ template <class... A> float GCallF(uint32_t fn, A... a) {
     const uint32_t v[sizeof...(A) + 1] = { PurArg(a)..., 0 };
     return pur_call_f(fn, 0, v, (int)sizeof...(A));
 }
+// a pointer kept in game memory is 4 bytes wide: read through a T** it took 8 on arm64, the next field with it
+template <class T> inline T *GPtr(uint32_t at) { return (T *)(uintptr_t)*(const uint32_t *)(uintptr_t)at; }
 template <class T> inline uint32_t GAddr(T *p) { return (uint32_t)(uintptr_t)p; }
 // the stock body of a function runtime/pu_pur.c overrides (a GCall to it would come back to the override)
 extern "C" uint32_t pur_orig(uint32_t fn, uint32_t ecx, const uint32_t *args, int n);

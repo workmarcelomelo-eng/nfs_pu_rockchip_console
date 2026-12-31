@@ -116,7 +116,7 @@ static uint32_t limit_ticks(void){ return (uint32_t)(g_minutes * 60.0 * 64.0 + 0
 
 /* is this race an endurance race? (decided once per race, at its first lap update) */
 int lm_race_on(void){
-#ifndef __wasm__
+#if !defined(__wasm__) && !defined(NFS5_LOWMEM)
     return 0;
 #else
     config();
@@ -151,7 +151,7 @@ int lm_race_on(void){
 /* will the race being set up be an endurance race? (as lm_race_on decides, without touching its state: the track's load,
  * runtime/pu_night.c pu_file_redirect) */
 int lm_endurance_pending(void){
-#ifndef __wasm__
+#if !defined(__wasm__) && !defined(NFS5_LOWMEM)
     return 0;
 #else
     config();
@@ -166,7 +166,7 @@ int lm_endurance_pending(void){
 
 /* will the light of an hour be on in the race being set up (24 hours, or a time of day that is not the track's own)? */
 int lm_light_pending(void){
-#ifndef __wasm__
+#if !defined(__wasm__) && !defined(NFS5_LOWMEM)
     return 0;
 #else
     if (lm_endurance_pending()) return 1;
@@ -291,7 +291,7 @@ static double sun_arc(double h){   /* + over the day arc (sin, 1 at its middle),
     return -sin(M_PI * n / (24.0 - day));
 }
 void lm_sun(uint32_t sun){
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
     static uint32_t obj;
     static float base[3], ours[3];
     if (!sun) return;
@@ -549,7 +549,7 @@ void lm_left(void){ g_out = 1; g_dark = 0.0f; g_last_tick = 0xFFFFFFFFu; }
 /* the race's first picture, before its first draw (the sky: pu_nlook.c 0045D470): the light was set by the HUD, the picture's last, and a
  * night began with one picture of the day */
 void lm_first(void){
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
     void pu_night_frame(void);
     if (!g_out) return;
     if (getenv("NIGHTLOG")) fprintf(stderr, "[lm] the race's first picture, tick %u, screens %u\n", MR32(SIMTICK), MR32(0x0065B928u));
@@ -560,7 +560,7 @@ void lm_first(void){
 #endif
 }
 void lm_hud(void){
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
     g_out = 0;
     light_update();
     if (g_race != 1) return;

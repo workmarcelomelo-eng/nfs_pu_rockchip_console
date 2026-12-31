@@ -92,7 +92,7 @@ void RestoreSetup() {
 }
 
 bool LayoutExists(const char* screen) {
-    const char* dir = *(const char* const*)(uintptr_t)kLayoutDir;
+    const char* dir = GPtr<const char>(kLayoutDir);
     char path[MAX_PATH];
     if (!dir) return false;
     snprintf(path, sizeof path, "%s%s.lay", dir, screen);
@@ -120,7 +120,7 @@ bool Excluded(const char* dir) {
 }
 
 int FilterTrackVector(uint32_t at) {
-    uint32_t* vec = *(uint32_t**)(uintptr_t)at;
+    uint32_t* vec = GPtr<uint32_t>(at);
     if (!vec || !vec[0] || vec[1] < vec[0]) return 0;
     uint32_t* b = (uint32_t*)(uintptr_t)vec[0];
     uint32_t* e = (uint32_t*)(uintptr_t)vec[1];
@@ -136,7 +136,7 @@ int FilterTrackVector(uint32_t at) {
 // runtime/pu_night.c: Monte Carlo; record +8 = the track's directory name)
 extern "C" int pu_night_day_track(const char* dir);
 int KeepNewTracks(uint32_t at) {
-    uint32_t* vec = *(uint32_t**)(uintptr_t)at;
+    uint32_t* vec = GPtr<uint32_t>(at);
     if (!vec || !vec[0] || vec[1] < vec[0]) return 0;
     uint32_t* b = (uint32_t*)(uintptr_t)vec[0];
     uint32_t* e = (uint32_t*)(uintptr_t)vec[1];

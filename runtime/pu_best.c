@@ -47,6 +47,7 @@ static int dbg(void){ static int v = -1; if (v < 0){ const char *e = getenv("PAR
 static const char *const k_text[] = { "buy best", "sell all", "install best",
     "Put the best parts this car can take on the list", "Put all your spare parts on the list for sale", "Install the best parts you have for this car" };
 #define TEXT_ID 30200u
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 static uint32_t guest_text(const char *s){
     const uint32_t n = (uint32_t)strlen(s) + 1, a = gheap_alloc(1, n, 1);
     memcpy(g_mem + a, s, n);
@@ -56,7 +57,7 @@ uint32_t pu_best_string(uint32_t id){
     static uint32_t t[sizeof k_text / sizeof *k_text];
     if (id < TEXT_ID || id >= TEXT_ID + sizeof k_text / sizeof *k_text) return 0;
     uint32_t *p = &t[id - TEXT_ID];
-    if (!*p) *p = guest_text(k_text[id - TEXT_ID]);
+    if (!*p) *p = guest_text(pu_tr(k_text[id - TEXT_ID]));
     return *p;
 }
 

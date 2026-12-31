@@ -1,0 +1,43 @@
+NEED FOR SPEED: PORSCHE UNLEASHED - RG52 MINI (ROCKNIX e dArkOS)
+
+INSTALAR
+1. Copie "NFS PU.sh" e a pasta nfs5 para a pasta "ports" do cartão (no console: /roms/ports). O mesmo pacote serve para os dois sistemas. Se havia um NFS5.sh de uma versão anterior, apague-o.
+2. Copie o conteúdo da pasta do jogo instalado no PC para nfs5/gamedata.
+   Precisa ser a versão 3.5 em inglês. Devem existir:
+      ports/nfs5/gamedata/Porsche.exe
+      ports/nfs5/gamedata/FEData
+      ports/nfs5/gamedata/GameData
+3. No console, atualize a lista de jogos e abra NFS PU em Ports.
+Se faltar algum arquivo, o próprio console avisa qual é.
+
+ATUALIZAR
+Copie o pacote novo por cima. Seus saves (nfs5/save), seus ajustes (nfs5/nfs5.cfg)
+e os arquivos do jogo (nfs5/gamedata) não vêm no pacote e não são apagados.
+
+BOTÕES
+Menus     analógico move o cursor, direcional pula de item, botão de baixo escolhe, da direita volta, Start inicia a corrida
+Corrida   R2 acelera, L2 freia, analógico esquerdo ou direcional vira, botão de baixo freio de mão, da direita câmera,
+          Y olha para trás, X faróis, L1/R1 marchas, L3 buzina, R3 painel, Select recoloca o carro, Start pausa
+Sempre    Select + X             menu do port (limite de FPS, gráficos, mostrar FPS e ping, servidor online)
+          Select + Start         fecha o jogo
+
+TECLADO (nome do jogador e outros campos de texto)
+Select + R3, ou escolha o campo com o botão de baixo.
+Direcional anda, botão de baixo digita, da direita apaga, Y espaço, L1 maiúsculas, Start ou "Pronto" fecha.
+
+IDIOMA
+Menus, avisos e textos da corrida em português (pasta nfs5/idioma; os arquivos originais do jogo não mudam).
+Para voltar ao inglês, coloque NFS5_LANG=en em nfs5/nfs5.cfg.
+
+ONLINE
+Entra como convidado, só em sala privada. Ao criar a sala aparece um código de 2 letras: passe para os amigos.
+Servidor: Select + X, "Servidor online": BR ou Internacional (o do projeto original). Se você já estiver online, a troca vale quando sair.
+Quem joga junto precisa estar no mesmo servidor. O endereço do servidor BR fica em nfs5/nfs5.cfg.
+
+SE DER PROBLEMA
+O arquivo nfs5/nfs5.log conta o que aconteceu na última vez.
+
+Este pacote foi gerado a partir da sua cópia do jogo e contém código dele: é para uso próprio, não publique.
+Base: github.com/12dm1/nfs5-web (licença MIT, pasta nfs5/licencas).
+
+BY workmarcelomelo-eng

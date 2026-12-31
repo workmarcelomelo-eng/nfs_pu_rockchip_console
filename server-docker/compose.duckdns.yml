@@ -1,0 +1,23 @@
+# HTTPS on port 8443 only, for a host whose 80 and 443 belong to something else. .env: DOMAIN, DUCKDNS_TOKEN
+#   docker compose -f compose.duckdns.yml up -d --build
+name: nfs5
+services:
+  caddy:
+    build: { context: ., dockerfile: Dockerfile.caddy }
+    image: nfs5-caddy:1
+    restart: unless-stopped
+    ports: ["8443:8443"]
+    environment:
+      DOMAIN: ${DOMAIN:?put DOMAIN=your.address in .env}
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?put DUCKDNS_TOKEN=... in .env}
+    volumes:
+      - ./Caddyfile.duckdns:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "3" } }
+  online:
+    extends: { file: compose.yml, service: online }
+    image: nfs5-online:1
+volumes: { caddy_data: {}, caddy_config: {}, state: {} }

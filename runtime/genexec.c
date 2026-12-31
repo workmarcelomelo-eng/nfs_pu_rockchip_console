@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef __wasm__
+#if !defined(__wasm__) && !defined(NFS5_LOWMEM)
 extern uint8_t *g_mem;
 #endif
 void dispatch_indirect(CPU *c, uint32_t addr);

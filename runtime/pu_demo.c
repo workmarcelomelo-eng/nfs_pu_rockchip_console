@@ -40,10 +40,11 @@ static uint32_t g_window;
 
 static int on(void){ static int v = -1; if (v < 0){ const char *e = getenv("DEMO_MODE"); v = !(e && *e == '0'); } return v; }
 
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 uint32_t pu_demo_string(uint32_t id){
     static uint32_t t;
     if (id != TEXT_ID) return 0;
-    if (!t){ t = gheap_alloc(1, sizeof TEXT, 1); memcpy(g_mem + t, TEXT, sizeof TEXT); }
+    if (!t){ const char *s = pu_tr(TEXT); const uint32_t n = (uint32_t)strlen(s) + 1; t = gheap_alloc(1, n, 1); memcpy(g_mem + t, s, n); }
     return t;
 }
 

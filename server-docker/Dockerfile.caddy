@@ -1,0 +1,5 @@
+# Caddy with the DuckDNS module: the certificate is proved by DNS, ports 80 and 443 are not needed.
+FROM caddy:2-builder-alpine AS build
+RUN GOMAXPROCS=2 xcaddy build --with github.com/caddy-dns/duckdns
+FROM caddy:2-alpine
+COPY --from=build /usr/bin/caddy /usr/bin/caddy

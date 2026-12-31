@@ -118,9 +118,11 @@ static void window_desc(uint32_t h){
     g_state[ST_WINDOW_DESC] = d;
 }
 
+void host_frame_mark(void) __attribute__((weak));    /* linux/bench.c */
 /* headless frame pacing: the game paces itself on QPC; this only keeps a
  * runaway loop from burning a core (and gives the log a frame clock) */
 static void pace(void){
+    if (host_frame_mark) host_frame_mark();
     static uint64_t last;
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
     uint64_t now = (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
@@ -157,6 +159,7 @@ void r_clearwindow(void) __attribute__((weak));
 void r_flushwindow(void) __attribute__((weak));
 void r_clip(int x1, int y1, int x2, int y2) __attribute__((weak));
 void r_pageflip(void) __attribute__((weak));
+static int g_unlocks;   /* software frames shown since the last pageflip */
 void r_unlockwindow(uint32_t pixels, int w, int h, int pitch) __attribute__((weak));
 int  r_readrect(int x, int y, int w, int h, uint32_t buf) __attribute__((weak));
 uint32_t r_talloc(int w, int h, int fmt, int flags, int mips) __attribute__((weak));
@@ -184,7 +187,10 @@ static int thrash_call_locked(CPU *c, const char *name, uint32_t *r);
  * caller that has to wait releases the guest lock too (no deadlock with the
  * presenting thread, which wants it back). */
 void guest_wait_begin(void); void guest_wait_end(void);
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
+#ifdef NFS5_LOWMEM
+#include "../linux/web_native.h"
+#endif
 /* PERF2: every THRASH call is made under the guest lock, and the renderer gives that lock up only in its three waits
  * (r_web.c: a free segment, readrect, the present), so those waits mark themselves (thrash_wait_begin/end) and a call that
  * finds the renderer inside one waits for it to come back; no lock of its own (the pthread mutex, then a futex, cost
@@ -286,7 +292,12 @@ static int thrash_call_locked(CPU *c, const char *name, uint32_t *r){
         { void watchdog_on_present(void); watchdog_on_present(); }
         { static int gr = -1; if (gr < 0){ const char *e = getenv("GILREP"); gr = e && *e == '1'; }
           if (gr && g_frames % 1500 == 0){ void win32_gil_report(void); fprintf(stderr, "[gilrep] frame %ld\n", g_frames); win32_gil_report(); } }
-        if (g_rend) r_pageflip(); else pace();
+        g_unlocks = 0;
+        if (g_rend){ r_pageflip();
+#ifdef NFS5_LOWMEM
+            { void host_frame_mark(void); host_frame_mark(); }
+#endif
+        } else pace();
         if (g_frames <= 3 || g_frames % 300 == 0)
             fprintf(stderr, "[thrash] frame %ld: %llu draws, %u textures, %llu uploads, %ux%u\n", g_frames,
                     (unsigned long long)g_draws, g_ntex, (unsigned long long)g_tex_up,
@@ -306,7 +317,13 @@ static int thrash_call_locked(CPU *c, const char *name, uint32_t *r){
     else if (g_rend && !strcmp(n, "clip@16")) r_clip((int)ARG(0), (int)ARG(1), (int)ARG(2), (int)ARG(3));
     else if (g_rend && !strcmp(n, "unlockwindow@4")){
         uint32_t d = ARG(0);
-        if (d == g_lockdesc && g_lockbuf) r_unlockwindow(g_lockbuf, (int)g_lockw, (int)g_lockh, (int)(g_lockw * 2u)); }
+        if (d == g_lockdesc && g_lockbuf) {
+            r_unlockwindow(g_lockbuf, (int)g_lockw, (int)g_lockh, (int)(g_lockw * 2u));
+#if defined(NFS5_LOWMEM) && !defined(__wasm__)
+            /* a movie writes the front window and never flips: a browser canvas shows that by itself, a swapped screen needs a present */
+            if (g_unlocks++) r_pageflip();
+#endif
+        } }
     /* clearwindow, flushwindow, unlockwindow, clip, sync, idle, tfree, treset, settexture, writerect: nothing */
     return 1;
 }

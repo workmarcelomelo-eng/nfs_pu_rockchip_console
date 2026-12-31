@@ -43,8 +43,9 @@ static int g_racing;                  /* the last refusal was for a race that ru
 static uint32_t g_notice;             /* guest: the text waiting for the lobby screen */
 static int g_notice_on;
 
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 static uint32_t text(int k){
-    if (!g_text[k]){ g_text[k] = gheap_alloc(1, (uint32_t)strlen(k_text[k]) + 1, 1); strcpy((char *)g_mem + g_text[k], k_text[k]); }
+    if (!g_text[k]){ const char *s = pu_tr(k_text[k]); g_text[k] = gheap_alloc(1, (uint32_t)strlen(s) + 1, 1); strcpy((char *)g_mem + g_text[k], s); }
     return g_text[k];
 }
 
@@ -177,7 +178,7 @@ void pu_lobby_row(CPU *c){
 int pu_lobby_control(const char *line){
     if (strncmp(line, "notice ", 7)) return 0;
     if (!g_notice) g_notice = gheap_alloc(1, 256, 1);
-    snprintf((char *)g_mem + g_notice, 256, "%s", line + 7);
+    snprintf((char *)g_mem + g_notice, 256, "%s", pu_tr(line + 7));
     g_notice_on = 1;
     return 1;
 }

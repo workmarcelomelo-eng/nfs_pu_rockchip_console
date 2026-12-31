@@ -109,8 +109,8 @@ bool g_installed = false;
 unsigned g_faults = 0;
 bool g_hudLogged = false;
 
-template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(base + off); }
-template <class T> void Wr(int base, int off, T v) { *(T*)(uintptr_t)(base + off) = v; }
+template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(uint32_t)(base + off); }
+template <class T> void Wr(int base, int off, T v) { *(T*)(uintptr_t)(uint32_t)(base + off) = v; }
 
 
 bool IsCall(uint32_t site, uint32_t target) {
@@ -130,7 +130,7 @@ bool g_playerSiren = false;      // PUR9: the player cop's siren / light bar (ke
 void SirenLamps(int self) {
     const int sim = Rd<int>(self, 0xF4);
     if (!sim || !(Rd<uint32_t>(sim, 0x52C) & 0x220)) return;         // cop cars only (0x200: the player's)
-    uint8_t* lamps = Rd<uint8_t*>(self, 0x2D4);
+    uint8_t* lamps = GPtr<uint8_t>(self + 0x2D4);
     if (!lamps) return;
     const bool on = (Rd<uint32_t>(sim, 0x52C) & 0x200)
                         ? (sim == PursuitRules_HumanCop() ? g_playerSiren : NetPursuit_RemoteSiren(Rd<int>(sim, 0x520)))
@@ -314,11 +314,11 @@ using ClassifyFn = void(__cdecl*)(int car);
 void __cdecl H_Classify(int car) {
     __try {
         if (g_cfg.log && NetPursuit_Active()) {
-            const int* b = *(int* const*)(uintptr_t)(car + 0x558);
+            const int* b = GPtr<int>(car + 0x558);
             if (b) Log("NET2: classify car %d class %X file '%.15s'", Rd<int>(car, 0x520), b[2], (const char*)b + 0x228);
         }
         if (HpActive() && *(const int*)(uintptr_t)kRaceTypeG == 1) {
-            int* blk = *(int* const*)(uintptr_t)(car + 0x558);
+            int* blk = GPtr<int>(car + 0x558);
             const char* file = blk ? (const char*)blk + 0x228 : "";   // the car's own model (NET2: other players' too)
             if (blk && (blk[2] & 1) && !(blk[2] & 0x40) && _strnicmp(file, "cop", 3) == 0) {
                 blk[2] |= 0x40;                                  // HumanCop
@@ -444,7 +444,7 @@ char __cdecl H_CheatCops(int bit) {
     if (g_cfg.log) Log("PUR4 quick race pursuit: %d racers, %d cop cars", racers, cops);
     if (HpActive()) {
         // the setup stream of FUN_004ECF00 (param_1 at [esp+40] at the cheat call): no traffic, Expert
-        int* stream = *(int* const*)(frame + 0x40);
+        int* stream = GPtr<int>(GAddr(frame + 0x40));
         if (stream) {
             GCall(kSetupKey, 0x16, stream, 0);
             GCall(kSetupKey, 0x12, stream, 2);

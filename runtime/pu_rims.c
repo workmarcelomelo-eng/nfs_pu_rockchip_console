@@ -36,13 +36,14 @@ static int donor_path(int i, char *out, size_t n){
 }
 
 /* ---- names ---- */
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 uint32_t pu_rims_string(uint32_t id){
     static uint32_t t[2][64];
     if (id < RIM_NAME || id >= RIM_NAME + 1000u) return 0;
     const int d = id >= RIM_NAME + 500u, i = (int)((id - RIM_NAME) % 500u);
     if (i >= NRIMS || !g_sold[i]) return 0;
     if (!t[d][i]){
-        const char *s = d ? RIMS[i].desc : RIMS[i].name;
+        const char *s = pu_tr(d ? RIMS[i].desc : RIMS[i].name);
         const uint32_t n = (uint32_t)strlen(s) + 1;
         t[d][i] = gheap_alloc(1, n, 1); memcpy(g_mem + t[d][i], s, n);
     }

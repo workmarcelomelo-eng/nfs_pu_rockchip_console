@@ -82,8 +82,8 @@ int g_endCop = -1, g_endResult = 0;      // the police player's car, g_copResult
 uint32_t g_copResultTick = 0;
 bool g_copEnded = false;
 
-template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(base + off); }
-template <class T> void Wr(int base, int off, T v) { *(T*)(uintptr_t)(base + off) = v; }
+template <class T> T Rd(int base, int off) { return *(const T*)(uintptr_t)(uint32_t)(base + off); }
+template <class T> void Wr(int base, int off, T v) { *(T*)(uintptr_t)(uint32_t)(base + off) = v; }
 
 int AiOf(int car) {
     const int idx = Rd<int>(car, 0x520);

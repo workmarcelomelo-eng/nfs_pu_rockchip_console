@@ -28,6 +28,13 @@ void guest_fair_yield(void);
 #define g_mem ((uint8_t *)0)
 #define GUEST_END 0x28000000u
 #define GSZ ((uint64_t)GUEST_END)
+#elif defined(NFS5_LOWMEM)
+/* Linux ARM64 (linux/build.sh): the guest's [0x10000, 0x80000000) is mapped at the same host addresses and the program
+ * itself is linked at 0xA4000000, so a guest address is a host address, as on wasm (the runtime/ext files rely on it)
+ * and there is no base to add.  Built with -fno-delete-null-pointer-checks. */
+#define g_mem ((uint8_t *)0)
+#define GUEST_END 0x80000000u
+#define GSZ ((uint64_t)GUEST_END)
 #else
 extern uint8_t *g_mem;
 /* The whole 32-bit guest address space is reserved as PROT_NONE; the regions
@@ -56,7 +63,7 @@ typedef float    __attribute__((may_alias)) gm_f32;
 typedef double   __attribute__((may_alias)) gm_f64;
 #endif
 
-#if defined(__wasm__) && defined(NFSU2_GUEST_OBJ)
+#if (defined(__wasm__) || defined(NFS5_LOWMEM)) && defined(NFSU2_GUEST_OBJ)
 /* Lifted code (web/build.sh compiles the shards with NFSU2_GUEST_OBJ) reaches
  * guest memory through g_guest: an undefined weak data symbol, which wasm-ld
  * places at address 0, so g_guest + a is the same address as g_mem + a.  The
@@ -76,7 +83,11 @@ typedef double   __attribute__((may_alias)) gm_f64;
  * screen of a career shop) was one: every entry read guest address 0, the
  * screen name was NULL and entering any upgrade shop trapped.  web/build.sh
  * compiles a shard that has such a table without jump tables. */
+#ifdef __wasm__
 extern __attribute__((weak)) uint8_t g_guest[];
+#else
+extern __attribute__((visibility("hidden"))) uint8_t g_guest[];   /* the linker sets it to 0 (--defsym) */
+#endif
 #define GMEM_ g_guest
 #else
 #define GMEM_ g_mem
@@ -100,12 +111,12 @@ uint8_t *guest_memchk(uint32_t a, unsigned n, const char *fn);
 #define MRF32(a) (*(gm_f32  *)(GMEM_ + (uint32_t)(a)))
 #define MRF64(a) (*(gm_f64  *)(GMEM_ + (uint32_t)(a)))
 #else
-#define MR8(a)   (*(uint8_t  *)(g_mem + (uint32_t)(a)))
-#define MR16(a)  (*(uint16_t *)(g_mem + (uint32_t)(a)))
-#define MR32(a)  (*(uint32_t *)(g_mem + (uint32_t)(a)))
-#define MR64(a)  (*(uint64_t *)(g_mem + (uint32_t)(a)))
-#define MRF32(a) (*(float    *)(g_mem + (uint32_t)(a)))
-#define MRF64(a) (*(double   *)(g_mem + (uint32_t)(a)))
+#define MR8(a)   (*(uint8_t  *)(GMEM_ + (uint32_t)(a)))
+#define MR16(a)  (*(uint16_t *)(GMEM_ + (uint32_t)(a)))
+#define MR32(a)  (*(uint32_t *)(GMEM_ + (uint32_t)(a)))
+#define MR64(a)  (*(uint64_t *)(GMEM_ + (uint32_t)(a)))
+#define MRF32(a) (*(float    *)(GMEM_ + (uint32_t)(a)))
+#define MRF64(a) (*(double   *)(GMEM_ + (uint32_t)(a)))
 #endif
 
 enum { R_EAX=0,R_ECX,R_EDX,R_EBX,R_ESP,R_EBP,R_ESI,R_EDI };

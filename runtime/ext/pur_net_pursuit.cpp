@@ -78,7 +78,7 @@ void TrackCops(int out[5], float fieldIx) {
     static const int kDefault[5] = { 219, 131, 219, 131, 219 };
     memcpy(out, kDefault, sizeof kDefault);
     const char* track = (const char*)(uintptr_t)kTrackName;
-    const uint8_t* recs = *(const uint8_t* const*)(uintptr_t)kTracks;
+    const uint8_t* recs = GPtr<const uint8_t>(kTracks);
     const int n = *(const int*)(uintptr_t)(kTracks + 4);
     for (int i = 0; recs && i < n && i < 64; ++i) {
         const uint8_t* r = recs + i * 0x4A8;

@@ -76,7 +76,7 @@ static int from_page(char *line){
     __atomic_store_n(&g_box.in_tail, t + 1u, __ATOMIC_RELEASE);
     return 1;
 }
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
 #include "web/host_abi.h"
 static void box_open(void){
     if (g_box.magic) return;
@@ -87,7 +87,14 @@ static void box_open(void){
 static void box_open(void){ g_box.magic = 1u; }
 #endif
 
+#if defined(NFS5_LOWMEM) && !defined(__wasm__)
+int net_private_only(void);                          /* linux/net_native.c: this client makes and joins private lobbies only */
+#else
+static int net_private_only(void){ return 0; }
+#endif
+
 /* ---- texts ---- */
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 static void put_text(int k, const char *s){
     if (!g_str[k]) g_str[k] = gheap_alloc(1, LINE, 1);
     snprintf((char *)g_mem + g_str[k], LINE, "%s", s);
@@ -95,8 +102,8 @@ static void put_text(int k, const char *s){
 /* 004E06D0's override (pu_ext.c) */
 uint32_t pu_online_string(uint32_t id){
     if (id < ID_TEXT || id >= ID_TEXT + S_COUNT) return 0;
-    if (!g_str[S_PRIVATE]){ put_text(S_PRIVATE, "private lobby");
-        put_text(S_HELP, "Yes: nobody is asked to join, your friends need the two letters of the chat."); put_text(S_CREATOR, "creator only"); }
+    if (!g_str[S_PRIVATE]){ put_text(S_PRIVATE, pu_tr("private lobby"));
+        put_text(S_HELP, pu_tr("Yes: nobody is asked to join, your friends need the two letters of the chat.")); put_text(S_CREATOR, pu_tr("creator only")); }
     const uint32_t k = id - ID_TEXT;
     if (!g_str[k]) put_text((int)k, "");
     return g_str[k];
@@ -300,7 +307,8 @@ static void private_tick(CPU *c, uint32_t vt){
     const uint32_t t = in ? tab : tab + 12u;
     if (MR32(acc + 0x24u) != t){ MR32(acc + 0x24u) = MR32(acc + 0x28u) = t; MR32(acc + 0x14u) = in ? 2u : 1u; MR32(acc + 0x18u) = 0; }
     if (!in){ was_in = 0; return; }
-    if (!was_in){ was_in = 1; sent = 0; pick(c, acc, 0); return; }                  /* every new room is open */
+    if (!was_in){ was_in = 1; sent = 0; if (net_private_only()){ pick(c, acc, 1); sent = 1; online_ctl_send("private 1"); return; } pick(c, acc, 0); return; }                  /* every new room is open */
+    if (net_private_only() && MR32(acc + 0x18u) != 1u) pick(c, acc, 1);
     const int row = (int)MR32(acc + 0x18u) == 1;
     if (row == sent) return;
     sent = row; online_ctl_send(row ? "private 1" : "private 0");
@@ -314,6 +322,10 @@ static int asks_code(CPU *c){
     c->eax = eax; c->ecx = ecx; c->edx = edx; c->eip = eip;
     int i = 0; uint32_t rec = 0;
     for (uint32_t p = head ? MR32(head) : 0; p && p != head && i < 256; p = MR32(p), i++) if (i == row) rec = MR32(p + 8u);
+    if (rec && net_private_only() && !(MR8(rec + 0x37u) & 2u)){
+        if (!g_msg) g_msg = gheap_alloc(1, LINE, 1);
+        snprintf((char *)g_mem + g_msg, LINE, "%s", pu_tr("This is an open game. Only private lobbies are on here: make one, or join a friend's with its code.")); g_msg_on = 1;
+        SAY("an open game: not joined"); return 1; }
     if (!rec || (MR8(rec + 0x37u) & 3u) != 2u || MR32(rec + 0x48u) >= 8u) return 0;
     if (MR32(rec + 0xB0u) == g_may) return 0;
     char t[96]; snprintf(t, sizeof t, "private %u %.40s", MR32(rec + 0xB0u), (const char *)g_mem + rec + 0x4Cu);
@@ -323,6 +335,20 @@ static int asks_code(CPU *c){
 }
 void sub_0050aa80(CPU *restrict c){ if (asks_code(c)){ POP32(c->eip); return; } sub_0050aa80_orig(c); }
 void sub_0050b6a0(CPU *restrict c){ if (asks_code(c)){ POP32(c->eip); return; } sub_0050b6a0_orig(c); }
+/* The answer to "what is this player's ping" (C3), which is how the game measures its own. In a room it asks about all eight at once, the
+ * eight questions leave one by one (~30 ms apart), and each answer counts from the common start: the last car's made 12 ms into 200-230.
+ * Here the line's own measure (linux/net_native.c) goes in the player's record instead, and so to the others. */
+void sub_00490600_orig(CPU *);
+#ifdef NFS5_LOWMEM
+int net_ping_ms(void);
+#endif
+void sub_00490600(CPU *restrict c){
+    sub_00490600_orig(c);
+#ifdef NFS5_LOWMEM
+    const uint32_t me = MR32(0x00628C70u); const int ms = net_ping_ms();
+    if (ms >= 0 && me && MR32(me + 8) && !MR8(me + 0xBF)) MR32(me + 0x148) = (uint32_t)ms;
+#endif
+}
 
 /* ---- the frames ---- */
 static int g_quit;

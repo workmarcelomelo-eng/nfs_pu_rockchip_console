@@ -16,7 +16,7 @@
 
 void dispatch_indirect(CPU *c, uint32_t target);
 uint32_t gheap_alloc(int kind, uint32_t size, int zero);
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
 int host_vk_down(int vk);         /* runtime/web/input_web.c */
 #endif
 
@@ -55,7 +55,7 @@ static _Thread_local CPU *g_pc;
 static _Thread_local uint32_t g_esp;              /* the guest esp at the innermost override's entry */
 static int g_on = -1;               /* -1: not started yet */
 
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
 int pur_key_down(int vk){ return host_vk_down(vk); }
 #else
 int pur_key_down(int vk){ (void)vk; return 0; }
@@ -67,7 +67,7 @@ static int enter(CPU *c){
     g_pc = c;
     if (g_on < 0){
         if (!MR8(RETURN_NAME)) memcpy(g_mem + RETURN_NAME, "quickrace", 10);
-#ifdef __wasm__
+#if defined(__wasm__) || defined(NFS5_LOWMEM)
         g_on = 1;
         pur_init();
 #else
@@ -414,6 +414,7 @@ void sub_004fbc10(CPU *restrict c){
  * laps row is the 24 hours race time (runtime/nettest.c duration_tick) its label, 13508 (location.lay) and 22804
  * (locationMP.lay), is 30111 "race time" and its help, 1276 "Specify number of laps.", is 30112 */
 int pur_menu_duration_on(void);
+const char *pu_tr(const char *s);     /* linux/ptbr.c */
 uint32_t pur_string(CPU *c, uint32_t id){
     if ((id == 13508u || id == 22804u) && pur_menu_duration_on()) id = 30111u;
     if (id == 1276u && pur_menu_duration_on()) id = 30112u;
@@ -421,6 +422,7 @@ uint32_t pur_string(CPU *c, uint32_t id){
     static uint32_t copy[12];
     const char *s = pur_menu_string(id);
     if (!s) return 0;
+    s = pu_tr(s);
     if (!copy[id - 30101u]){
         const uint32_t n = (uint32_t)strlen(s) + 1;
         copy[id - 30101u] = gheap_alloc(1, n, 1);

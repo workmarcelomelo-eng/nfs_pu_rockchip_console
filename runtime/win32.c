@@ -477,7 +477,17 @@ int win32_caller_module(void){ return tl_imp_mod; }
 static uint32_t real_ms(void){ return (uint32_t)(real_us() / 1000ull) + 1000u; }
 
 static int8_t *g_fast;     /* per import: 1 = name chain, 2 = EnterCriticalSection, 3 = LeaveCriticalSection */
+#ifdef NFS5_LOWMEM
+static int win32_call_(CPU *c, uint32_t idx);
+int win32_call(CPU *c, uint32_t idx){       /* linux/par_audio.c: a stretch of guest code without the guest lock takes it for an import */
+    extern _Thread_local int tl_par; void par_end(void), par_begin(void);
+    if (__builtin_expect(tl_par, 0)){ par_end(); const int r = win32_call_(c, idx); par_begin(); return r; }
+    return win32_call_(c, idx);
+}
+static int win32_call_(CPU *c, uint32_t idx){
+#else
 int win32_call(CPU *c, uint32_t idx){
+#endif
     if (idx >= g_nimps) return 0;
     const ImpEnt *e = &g_imps[idx];
     { void win32_thread_term_check(CPU*); win32_thread_term_check(c); }   /* TerminateThread */
